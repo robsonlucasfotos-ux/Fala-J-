@@ -1,0 +1,125 @@
+// FalaJá — Schema do banco de dados (Prisma + PostgreSQL)
+// Rode: npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── FAMÍLIA (conta dos pais) ─────────────────────────────
+model Family {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  plan      Plan     @default(FREE)       // FREE | PREMIUM | CLINIC
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  children  Child[]
+  sessions  Session[]
+}
+
+// ── CRIANÇA (perfil individual) ──────────────────────────
+model Child {
+  id          String      @id @default(uuid())
+  familyId    String
+  name        String
+  birthDate   DateTime
+  diagnosis   Diagnosis?  // DOWN | TEA | NONE | OTHER
+  level       Int         @default(1)     // nível atual no app
+  totalXp     Int         @default(0)     // experiência acumulada
+  streak      Int         @default(0)     // dias seguidos de uso
+  createdAt   DateTime    @default(now())
+
+  family      Family      @relation(fields: [familyId], references: [id])
+  sessions    Session[]
+  progress    Progress[]
+  exercises   ExerciseLog[]
+}
+
+// ── SESSÃO DE USO ────────────────────────────────────────
+// Cada vez que a criança abre o app e faz atividades
+model Session {
+  id          String    @id @default(uuid())
+  childId     String
+  familyId    String
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  durationMin Int?      // duração em minutos
+  xpEarned    Int       @default(0)
+
+  child       Child     @relation(fields: [childId], references: [id])
+  family      Family    @relation(fields: [familyId], references: [id])
+  exercises   ExerciseLog[]
+}
+
+// ── EXERCÍCIO (catálogo) ─────────────────────────────────
+model Exercise {
+  id          String         @id @default(uuid())
+  type        ExerciseType   // SPEECH | ALPHABET | COGNITIVE
+  title       String
+  description String
+  minLevel    Int            @default(1)
+  maxLevel    Int            @default(10)
+  xpReward    Int            @default(10)
+  audioPrompt String?        // arquivo de áudio do enunciado
+  imageUrl    String?
+
+  logs        ExerciseLog[]
+}
+
+// ── LOG DE EXERCÍCIO (o que a criança fez) ───────────────
+model ExerciseLog {
+  id           String    @id @default(uuid())
+  sessionId    String
+  childId      String
+  exerciseId   String
+  completedAt  DateTime  @default(now())
+  score        Float     // 0.0 a 1.0 (acurácia da IA)
+  audioFileUrl String?   // áudio gravado pela criança
+  aiFeedback   String?   // feedback gerado pela IA de voz
+
+  session      Session   @relation(fields: [sessionId], references: [id])
+  child        Child     @relation(fields: [childId], references: [id])
+  exercise     Exercise  @relation(fields: [exerciseId], references: [id])
+}
+
+// ── PROGRESSO SEMANAL (resumo para os pais) ─────────────
+model Progress {
+  id           String   @id @default(uuid())
+  childId      String
+  weekStart    DateTime // segunda-feira da semana
+  speechScore  Float    @default(0) // média de acurácia de fala
+  alphaScore   Float    @default(0) // média de alfabetização
+  cogScore     Float    @default(0) // média cognitiva
+  sessionsQty  Int      @default(0)
+  totalMinutes Int      @default(0)
+  xpEarned     Int      @default(0)
+
+  child        Child    @relation(fields: [childId], references: [id])
+}
+
+// ── ENUMS ────────────────────────────────────────────────
+enum Plan {
+  FREE
+  PREMIUM
+  CLINIC
+}
+
+enum Diagnosis {
+  NONE
+  DOWN
+  TEA
+  OTHER
+}
+
+enum ExerciseType {
+  SPEECH      // fonoaudiologia
+  ALPHABET    // alfabetização
+  COGNITIVE   // desenvolvimento cognitivo
+}
